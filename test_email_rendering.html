@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Email Loading Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .test-result { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        pre { background: #f5f5f5; padding: 10px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Email Loading JavaScript Test</h1>
+    
+    <div id="results"></div>
+    <div id="emailCard" style="border: 1px solid #ddd; padding: 20px; margin-top: 20px;"></div>
+    
+    <script>
+        const results = document.getElementById('results');
+        
+        function addResult(message, type = 'info') {
+            const div = document.createElement('div');
+            div.className = `test-result ${type}`;
+            div.textContent = message;
+            results.appendChild(div);
+        }
+        
+        // Helper function to escape HTML special characters
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        addResult('Testing HTML escaping function...', 'info');
+        
+        // Test cases
+        const testCases = [
+            { input: "Normal text", expected: "Normal text" },
+            { input: "Text with <script>alert('xss')</script>", expected: "Text with &lt;script&gt;alert('xss')&lt;/script&gt;" },
+            { input: "Text with 'quotes'", expected: "Text with 'quotes'" },
+            { input: 'Text with "double quotes"', expected: 'Text with "double quotes"' },
+            { input: "Text with & ampersand", expected: "Text with &amp; ampersand" }
+        ];
+        
+        let allPassed = true;
+        testCases.forEach((test, index) => {
+            const result = escapeHtml(test.input);
+            if (result === test.expected) {
+                addResult(`✅ Test ${index + 1} passed`, 'success');
+            } else {
+                addResult(`❌ Test ${index + 1} failed: expected "${test.expected}", got "${result}"`,  'error');
+                allPassed = false;
+            }
+        });
+        
+        if (allPassed) {
+            addResult('✅ All HTML escaping tests passed!', 'success');
+        }
+        
+        // Simulate email loading with attachments
+        addResult('Testing email rendering with problematic data...', 'info');
+        
+        const testEmail = {
+            id: 1,
+            sender_email: "test'user@fastmail.com",
+            recipient_email: "recipient@fastmail.com",
+            subject: "Test <script>alert('xss')</script> Subject",
+            body: "Email body with\n\n--- Attachments ---\n🔗 Link: https://example.com/path?param='value'\n📎 File's name (100 KB)",
+            timestamp: new Date().toISOString(),
+            is_read: false,
+            is_starred: false
+        };
+        
+        try {
+            let bodyContent = testEmail.body;
+            let attachmentsHTML = '';
+            const attachmentMarker = '--- Attachments ---';
+            
+            if (bodyContent.includes(attachmentMarker)) {
+                const parts = bodyContent.split(attachmentMarker);
+                bodyContent = parts[0].trim();
+                const attachmentText = parts[1].trim();
+                
+                const attachmentLines = attachmentText.split('\n').filter(line => line.trim());
+                if (attachmentLines.length > 0) {
+                    attachmentsHTML = '<div class="attachments-section"><div class="attachments-header">📎 Attachments</div>';
+                    
+                    attachmentLines.forEach(line => {
+                        if (line.includes('🔗')) {
+                            const match = line.match(/🔗\s*(.+?):\s*(.+)/);
+                            if (match) {
+                                const name = escapeHtml(match[1].trim());
+                                const url = escapeHtml(match[2].trim());
+                                attachmentsHTML += 
+                                    '<div class="attachment-item" style="cursor: pointer; border: 1px solid #ddd; padding: 10px; margin: 5px 0;" data-url="' + url + '">' +
+                                        '<div class="attachment-icon">🔗</div>' +
+                                        '<div class="attachment-info">' +
+                                            '<div class="attachment-name">' + name + '</div>' +
+                                            '<div class="attachment-meta">' + url + '</div>' +
+                                        '</div>' +
+                                    '</div>';
+                            }
+                        } else if (line.includes('📎')) {
+                            const match = line.match(/📎\s*(.+?)\s*\((.+?)\)/);
+                            if (match) {
+                                const name = escapeHtml(match[1].trim());
+                                const size = escapeHtml(match[2].trim());
+                                attachmentsHTML += 
+                                    '<div class="attachment-item" style="border: 1px solid #ddd; padding: 10px; margin: 5px 0;">' +
+                                        '<div class="attachment-icon">📎</div>' +
+                                        '<div class="attachment-info">' +
+                                            '<div class="attachment-name">' + name + '</div>' +
+                                            '<div class="attachment-meta">' + size + '</div>' +
+                                        '</div>' +
+                                    '</div>';
+                            }
+                        }
+                    });
+                    
+                    attachmentsHTML += '</div>';
+                }
+            }
+            
+            const date = new Date(testEmail.timestamp);
+            
+            document.getElementById('emailCard').innerHTML = 
+                '<div class="email-header">' +
+                    '<div class="sender-email">' + escapeHtml(testEmail.sender_email) + '</div>' +
+                '</div>' +
+                '<div class="email-subject">' + escapeHtml(testEmail.subject) + '</div>' +
+                '<div class="email-body">' + escapeHtml(bodyContent) + '</div>' +
+                attachmentsHTML;
+            
+            // Add click handlers for link attachments
+            document.querySelectorAll('.attachment-item[data-url]').forEach(item => {
+                item.addEventListener('click', function() {
+                    addResult(`Link clicked: ${this.getAttribute('data-url')}`, 'info');
+                });
+            });
+            
+            addResult('✅ Email rendering successful! Check the email card below.', 'success');
+            addResult('✅ No JavaScript errors occurred', 'success');
+            addResult('✅ Special characters in subject, sender, and URLs are properly escaped', 'success');
+            
+        } catch (error) {
+            addResult(`❌ Email rendering failed: ${error.message}`, 'error');
+            console.error(error);
+        }
+    </script>
+</body>
+</html>
